@@ -1,0 +1,48 @@
+# Scene Set
+
+Getting friends to agree on a Christmas or New Year plan is tiring: people are busy, reply
+late or say "maybe", and one person ends up chasing everyone. Scene Set is a WhatsApp agent
+that does the chasing. It asks each friend what works, nudges the slow ones, picks the date
+and reopens the plan if someone important drops out.
+
+Built for WeMakeDevs Winter Hacks (Bharat Builds Tour with AWS), December 2026.
+
+## The LLM handles language; deterministic code handles decisions
+
+- The agent reads messy replies ("can't do sat, sun maybe after 7") and turns them into
+  structured availability through tools. It also writes the messages.
+- Scoring, quorum, locking, reopening and nudge timing are pure functions in
+  [`scene_set/logic.py`](scene_set/logic.py) with unit tests. The agent can ask for a
+  decision, but it can't override one.
+
+## Status
+
+| Milestone | State |
+|---|---|
+| 1. Decision logic, DynamoDB store, local simulator | Done |
+| 2. Strands agent on Amazon Bedrock | Next |
+| 3. WhatsApp webhook, SQS and worker | Planned |
+| 4. Scheduled nudges | Planned |
+| 5. Broadcasts, calendar files, dropouts | Planned |
+
+## Run it locally
+
+You need [uv](https://docs.astral.sh/uv/). No AWS account is needed for these commands.
+
+```sh
+uv sync
+uv run python scripts/simulate.py   # a full plan with five scripted friends
+uv run pytest
+uv run ruff check .
+uv run mypy
+```
+
+## Decision rules
+
+- A yes is 1 point, a maybe 0.5, a no 0. A slot is invalid if a must-attend person said no.
+- The minimum headcount includes the organiser, and only a firm yes counts towards it.
+- A plan locks when every invited guest has answered, or at the deadline, if a valid slot
+  has the minimum headcount. Ties go to more yes answers, then the earlier date.
+- If a start up to two hours later would fit more people, the agent offers it once.
+- If nothing works, the organiser decides. The agent never cancels a plan by itself.
+- At most two nudges per person, none between 10 PM and 8 AM IST, none after "stop".
