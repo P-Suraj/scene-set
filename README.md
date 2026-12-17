@@ -37,14 +37,19 @@ uv run ruff check .
 uv run mypy
 ```
 
-To use the real model, set up AWS credentials with access to Claude Sonnet 5.5 on Bedrock:
+To use the real model, set up AWS credentials with Bedrock access:
 
 ```sh
 uv run python scripts/check_bedrock.py      # finds a working region, makes one tiny call
 uv run python scripts/simulate.py --live    # eleven chat turns, in-memory database
 ```
 
-The live run costs real money, but not much: it prints the tokens used and an estimate.
+The live run costs real money, so it is short, and it prints the tokens used.
+
+The default model is Amazon Nova Pro, called from Mumbai through the Asia Pacific
+cross-region profile. Set `MODEL_ID` to use another one, such as `apac.amazon.nova-lite-v1:0`
+or `global.anthropic.claude-sonnet-5-5`. [`.env.example`](.env.example) lists the settings;
+load them with `uv run --env-file .env ...`.
 
 ## Decision rules
 

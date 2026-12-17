@@ -1,7 +1,7 @@
 """The short live scenario behind `simulate.py --live`: real model, in-memory database.
 
-Eleven chat turns, so it costs a few cents. It checks that the model understood each message
-by looking at what was saved, not at how the reply was worded.
+It is kept to eleven chat turns to keep the cost down. It checks that the model understood
+each message by looking at what was saved, not at how the reply was worded.
 """
 
 from __future__ import annotations
@@ -29,13 +29,6 @@ PHONES = {
 NAMES = {phone: name for name, phone in PHONES.items()}
 WED, THU, FRI = "2026-12-30T19:00", "2026-12-31T19:00", "2027-01-01T19:00"
 FRI_LATE = "2027-01-01T19:30"
-# Anthropic list prices in dollars per million tokens. Check the Bedrock price page for yours.
-PRICES = {
-    "inputTokens": 2.0,
-    "outputTokens": 10.0,
-    "cacheReadInputTokens": 0.1,
-    "cacheWriteInputTokens": 2.5,
-}
 
 
 class LiveRun:
@@ -85,9 +78,7 @@ class LiveRun:
         self.check(f"{name}'s answers", expected, actual)
 
     def report(self) -> int:
-        cost = sum(self.usage[key] * price for key, price in PRICES.items()) / 1_000_000
         print(f"\nTokens: {dict(self.usage)}")
-        print(f"Estimated cost at Anthropic list prices: ${cost:.3f}")
         print("All checks passed." if not self.failures else "Failed:")
         for failure in self.failures:
             print(f"- {failure}")
@@ -130,7 +121,7 @@ def play(run: LiveRun) -> None:
 
 def main() -> int:
     settings = model_settings()
-    print(f"Model {settings.model_id} in {settings.region}, effort {settings.effort}")
+    print(f"Model {settings.model_id} in {settings.region}")
     with local_store(allow_bedrock=True) as store:
         run = LiveRun(store)
         play(run)

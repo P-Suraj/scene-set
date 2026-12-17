@@ -42,6 +42,10 @@ def timings() -> Timings:
     return DEMO_TIMINGS if demo_mode() else STANDARD_TIMINGS
 
 
+# Mumbai serves Nova only through the Asia Pacific cross-region profiles.
+DEFAULT_MODEL_ID = "apac.amazon.nova-pro-v1:0"
+
+
 @dataclass(frozen=True)
 class ModelSettings:
     model_id: str
@@ -52,9 +56,9 @@ class ModelSettings:
 
 def model_settings() -> ModelSettings:
     return ModelSettings(
-        model_id=os.environ.get("BEDROCK_MODEL_ID", "global.anthropic.claude-sonnet-5-5"),
+        model_id=os.environ.get("MODEL_ID", DEFAULT_MODEL_ID),
         region=os.environ.get("BEDROCK_REGION", "ap-south-1"),
-        # Short chat turns don't need deep thinking, and low keeps replies quick and cheap.
+        # Claude only. Short chat turns don't need deep thinking, and low is quick and cheap.
         effort=os.environ.get("BEDROCK_EFFORT", "low"),
         max_tokens=int(os.environ.get("BEDROCK_MAX_TOKENS", "4000")),
     )

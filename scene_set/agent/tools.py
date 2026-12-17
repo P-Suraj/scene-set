@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 from strands import tool
 
 from scene_set import logic, messages
@@ -24,11 +24,45 @@ Tool = Callable[..., Any]
 
 
 class SlotAnswer(BaseModel):
-    slot_id: str = Field(description="Slot id exactly as listed, like 2026-12-31T19:00")
+    slot_id: str
     answer: Literal["yes", "maybe", "no"]
-    not_before: str | None = Field(
-        default=None, description="HH:MM, only if they can come but not before this time"
-    )
+    not_before: str | None = None
+
+
+# Written out because the generated schema uses $defs, which Amazon Nova doesn't support.
+RECORD_AVAILABILITY_SCHEMA = {
+    "json": {
+        "type": "object",
+        "properties": {
+            "answers": {
+                "type": "array",
+                "description": "One entry per option their message settles. Leave out the rest.",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "slot_id": {
+                            "type": "string",
+                            "description": "Slot id exactly as listed, like 2026-12-31T19:00",
+                        },
+                        "answer": {"type": "string", "enum": ["yes", "maybe", "no"]},
+                        "not_before": {
+                            "type": "string",
+                            "description": "HH:MM, only if they can come but not before this "
+                            "time. Leave out otherwise.",
+                        },
+                    },
+                    "required": ["slot_id", "answer"],
+                },
+            },
+            "note": {
+                "type": "string",
+                "description": "Their preferences, replacing the earlier note. "
+                "Leave out if nothing new.",
+            },
+        },
+        "required": ["answers"],
+    }
+}
 
 
 @dataclass
@@ -119,14 +153,10 @@ def recipients(plan: Plan, members: list[Member]) -> list[Member]:
 
 
 def _record_availability(turn: Turn, plan: Plan) -> Tool:
-    @tool(typed_input=True)  # without this, Strands passes each SlotAnswer as a dict
+    # Without typed_input, Strands passes each SlotAnswer as a dict.
+    @tool(inputSchema=RECORD_AVAILABILITY_SCHEMA, typed_input=True)
     def record_availability(answers: list[SlotAnswer], note: str | None = None) -> str:
-        """Save which options work for the person you are talking to.
-
-        Args:
-            answers: One entry per option their message settles. Leave out the rest.
-            note: Their preferences, replacing the earlier note. Omit if nothing new.
-        """
+        """Save which options work for the person you are talking to."""
         saved = {
             answer.slot_id: Availability(
                 Answer(answer.answer),

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -17,6 +18,8 @@ from scene_set.store import ChatTurn
 
 # A normal turn takes two model calls: one to use tools, one to reply.
 MAX_MODEL_CALLS = 6
+# Nova writes its reasoning into the reply inside these tags. An unclosed one hides the rest.
+REASONING = re.compile(r"<thinking>.*?(</thinking>|\Z)", re.DOTALL | re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -54,7 +57,7 @@ class ChatAgent:
             hooks=[_raise_unexpected_errors],
         )
         result = agent(text, limits={"turns": MAX_MODEL_CALLS})
-        answer = str(result).strip() if result.stop_reason == "end_turn" else ""
+        answer = visible_text(str(result)) if result.stop_reason == "end_turn" else ""
         usage = {
             key: value
             for key, value in result.metrics.accumulated_usage.items()
@@ -74,11 +77,26 @@ def bedrock_model(settings: ModelSettings) -> BedrockModel:
         model_id=settings.model_id,
         region_name=settings.region,
         max_tokens=settings.max_tokens,
-        additional_request_fields={
-            "thinking": {"type": "adaptive"},
-            "output_config": {"effort": settings.effort},
-        },
+        **_model_options(settings),
     )
+
+
+def _model_options(settings: ModelSettings) -> dict[str, Any]:
+    """Options that differ between model families. Each rejects or ignores the other's."""
+    if "anthropic." in settings.model_id:
+        return {
+            "additional_request_fields": {
+                "thinking": {"type": "adaptive"},
+                "output_config": {"effort": settings.effort},
+            }
+        }
+    if "amazon.nova" in settings.model_id:
+        return {"temperature": 0.0}  # AWS recommends greedy decoding for Nova's tool calls
+    return {}
+
+
+def visible_text(text: str) -> str:
+    return REASONING.sub("", text).strip()
 
 
 def to_messages(history: Sequence[ChatTurn]) -> list[Any]:
