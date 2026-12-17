@@ -40,3 +40,21 @@ def demo_mode() -> bool:
 
 def timings() -> Timings:
     return DEMO_TIMINGS if demo_mode() else STANDARD_TIMINGS
+
+
+@dataclass(frozen=True)
+class ModelSettings:
+    model_id: str
+    region: str
+    effort: str
+    max_tokens: int
+
+
+def model_settings() -> ModelSettings:
+    return ModelSettings(
+        model_id=os.environ.get("BEDROCK_MODEL_ID", "global.anthropic.claude-sonnet-5-5"),
+        region=os.environ.get("BEDROCK_REGION", "ap-south-1"),
+        # Short chat turns don't need deep thinking, and low keeps replies quick and cheap.
+        effort=os.environ.get("BEDROCK_EFFORT", "low"),
+        max_tokens=int(os.environ.get("BEDROCK_MAX_TOKENS", "4000")),
+    )

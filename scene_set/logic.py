@@ -23,6 +23,8 @@ from scene_set.models import (
 )
 
 MAX_SLOTS = 7
+# A locked plan stays current this long after it starts, so people can still ask about it.
+EVENT_LENGTH = timedelta(hours=6)
 MAX_NUDGES = 2
 # A compromise may move a slot by at most this much...
 MAX_SHIFT = timedelta(hours=2)
@@ -183,6 +185,15 @@ def rank_slots(plan: Plan, members: Sequence[Member], now: datetime) -> list[Slo
 
 def open_slots(plan: Plan, now: datetime) -> tuple[Slot, ...]:
     return tuple(slot for slot in plan.slots if slot.start > now)
+
+
+def is_over(plan: Plan, now: datetime) -> bool:
+    """True once there is nothing left to plan, so its members are free to start another."""
+    if plan.status is PlanStatus.CANCELLED:
+        return True
+    if plan.locked_slot:
+        return now > plan.slot(plan.locked_slot).start + EVENT_LENGTH
+    return not open_slots(plan, now)
 
 
 def resolve_must_attend(

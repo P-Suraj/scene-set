@@ -10,6 +10,29 @@ This grows with each milestone. So far it covers the code layers and the table.
 | `logic.py` | Every decision: scoring, quorum, lock, reopen, compromise, nudge timing | No |
 | `store.py` | DynamoDB reads and writes | Yes |
 | `service.py` | Loads state, asks `logic` for the decision, saves the result | Through the store |
+| `agent/` | Prompts, tools and the Strands agent | Bedrock |
+| `messages.py` | Fixed wording for anything that states a date, place or guest list | No |
+| `conversation.py` | One incoming message, start to finish | Through the others |
+
+## What happens to a message
+
+1. Join links and "stop" are handled by code, with no model call.
+2. Anything else goes to the agent with the organiser or friend prompt, the current facts and
+   the recent chat. The model records what it understood through tools, then writes a reply.
+3. Code evaluates the plan and locks, reopens or proposes a compromise if the rules say so.
+4. Code writes the announcements. They also go into each recipient's chat history, so a later
+   "yes, works" makes sense to the model.
+
+## Limits on the agent
+
+- Tools are created for one sender and one plan. The model never supplies a phone number or a
+  plan id, so a friend can't talk it into changing someone else's answers.
+- Friends get three tools: record their availability, drop out, stop reminders.
+- There is no lock or reopen tool. Code makes that decision after every message, so a plan
+  can't stall because the model forgot to ask.
+- Mistakes such as an invented date go back to the model to correct. Outages fail the turn, so
+  the queue can retry it.
+- A turn can use at most six model calls.
 
 ## DynamoDB table
 
@@ -19,6 +42,7 @@ This grows with each milestone. So far it covers the code layers and the table.
 | `PLAN#<planId>` | `MEMBER#<phone>` | One person: status, answers, nudge count, last message time |
 | `PLAN#<planId>` | `EVENT#<time>#<random>` | Audit log of decisions |
 | `PHONE#<phone>` | `ACTIVE` | The plan an incoming message belongs to |
+| `PHONE#<phone>` | `CHAT` | Chat text with the agent; removed by TTL after 30 days |
 | `JOIN#<code>` | `META` | The plan behind a join link |
 | `MSG#<waMessageId>` | `META` | Marks a message as handled; removed by TTL after two days |
 

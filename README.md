@@ -20,8 +20,8 @@ Built for WeMakeDevs Winter Hacks (Bharat Builds Tour with AWS), December 2026.
 | Milestone | State |
 |---|---|
 | 1. Decision logic, DynamoDB store, local simulator | Done |
-| 2. Strands agent on Amazon Bedrock | Next |
-| 3. WhatsApp webhook, SQS and worker | Planned |
+| 2. Strands agent on Amazon Bedrock | Built, tested with a scripted model; live run pending |
+| 3. WhatsApp webhook, SQS and worker | Next |
 | 4. Scheduled nudges | Planned |
 | 5. Broadcasts, calendar files, dropouts | Planned |
 
@@ -37,6 +37,15 @@ uv run ruff check .
 uv run mypy
 ```
 
+To use the real model, set up AWS credentials with access to Claude Sonnet 5.5 on Bedrock:
+
+```sh
+uv run python scripts/check_bedrock.py      # finds a working region, makes one tiny call
+uv run python scripts/simulate.py --live    # eleven chat turns, in-memory database
+```
+
+The live run costs real money, but not much: it prints the tokens used and an estimate.
+
 ## Decision rules
 
 - A yes is 1 point, a maybe 0.5, a no 0. A slot is invalid if a must-attend person said no.
@@ -46,3 +55,7 @@ uv run mypy
 - If a start up to two hours later would fit more people, the agent offers it once.
 - If nothing works, the organiser decides. The agent never cancels a plan by itself.
 - At most two nudges per person, none between 10 PM and 8 AM IST, none after "stop".
+
+## AI tools
+
+Everything used to build this is listed in [`docs/ai-tools.md`](docs/ai-tools.md).

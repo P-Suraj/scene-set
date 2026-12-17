@@ -23,12 +23,21 @@ from scene_set.models import (
 )
 
 DEDUPE_TTL = timedelta(days=2)
+CHAT_TTL = timedelta(days=30)
 
 Item = dict[str, Any]
 
 
 class ConflictError(Exception):
     """The item changed underneath us, or already exists."""
+
+
+@dataclass(frozen=True)
+class ChatTurn:
+    """One message in a person's chat with the agent. `role` is "user" or "assistant"."""
+
+    role: str
+    text: str
 
 
 @dataclass(frozen=True)
@@ -98,6 +107,32 @@ class PlanStore:
             {"#status": "status"},
         )
 
+    def cancel_plan(self, plan_id: str) -> None:
+        self._update(
+            f"PLAN#{plan_id}",
+            "META",
+            "SET #status = :cancelled REMOVE locked_slot",
+            "attribute_exists(PK)",
+            {":cancelled": PlanStatus.CANCELLED.value},
+            {"#status": "status"},
+        )
+
+    def change_rules(self, plan_id: str, quorum: int, deadline: datetime) -> None:
+        """Change the minimum headcount and deadline of a plan that isn't locked."""
+        self._update(
+            f"PLAN#{plan_id}",
+            "META",
+            "SET #quorum = :quorum, deadline = :deadline",
+            "#status IN (:collecting, :reopened)",
+            {
+                ":quorum": quorum,
+                ":deadline": deadline.isoformat(),
+                ":collecting": PlanStatus.COLLECTING.value,
+                ":reopened": PlanStatus.REOPENED.value,
+            },
+            {"#status": "status", "#quorum": "quorum"},
+        )
+
     def add_compromise_slot(self, plan_id: str, slot: Slot) -> None:
         """Append the plan's one compromise slot."""
         self._update(
@@ -160,6 +195,30 @@ class PlanStore:
             "SET last_nudge_at = :at ADD nudge_count :one",
             {":at": at.isoformat(), ":one": 1},
         )
+
+    # --- Chat history --------------------------------------------------------------------
+
+    def append_chat(self, phone: str, turns: Iterable[ChatTurn], now: datetime) -> None:
+        """Append atomically: another person's worker may be sending to this phone too."""
+        self._table.update_item(
+            Key={"PK": f"PHONE#{phone}", "SK": "CHAT"},
+            UpdateExpression=(
+                "SET turns = list_append(if_not_exists(turns, :none), :turns), expires_at = :ttl"
+            ),
+            ExpressionAttributeValues={
+                ":none": [],
+                ":turns": [{"role": turn.role, "text": turn.text} for turn in turns],
+                ":ttl": int((now + CHAT_TTL).timestamp()),
+            },
+        )
+
+    def recent_chat(self, phone: str, limit: int) -> list[ChatTurn]:
+        item = self._get(f"PHONE#{phone}", "CHAT")
+        turns = item["turns"][-limit:] if item else []
+        return [ChatTurn(turn["role"], turn["text"]) for turn in turns]
+
+    def clear_chat(self, phone: str) -> None:
+        self._table.delete_item(Key={"PK": f"PHONE#{phone}", "SK": "CHAT"})
 
     # --- Dedupe and audit log ------------------------------------------------------------
 

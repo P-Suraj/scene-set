@@ -7,17 +7,19 @@ that `logic.evaluate_plan` didn't reach.
 from __future__ import annotations
 
 import secrets
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 
 from scene_set import logic
 from scene_set.logic import Action, Decision, SlotScore
-from scene_set.models import Answer, Availability, Member, MemberStatus, Plan, Role
+from scene_set.models import Answer, Availability, Member, MemberStatus, Plan, Role, Slot
 from scene_set.store import ConflictError, Event, PlanStore
 
 # No 0/O or 1/I, because people may retype a join code.
 CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+MAX_NAME_LENGTH = 40
+MAX_NOTE_LENGTH = 300
 
 
 @dataclass(frozen=True)
@@ -51,18 +53,15 @@ class PlanService:
     def create_plan(self, organiser_phone: str, organiser_name: str, request: PlanRequest) -> Plan:
         """Create a plan. Raises ValueError with a message fit for the organiser."""
         now = self._clock()
+        current = self.current_plan(organiser_phone)
+        if current:
+            raise ValueError(f"You're already in {current.title!r}. Cancel or finish it first.")
         slots = logic.generate_slots(
             request.window_start, request.window_end, request.time_pref, now
         )
         if request.expected_guests < 1:
             raise ValueError("A plan needs at least one friend.")
-        if not 2 <= request.quorum <= request.expected_guests + 1:
-            raise ValueError(
-                f"The minimum headcount must be between 2 and {request.expected_guests + 1}, "
-                "organiser included."
-            )
-        if not now < request.deadline < slots[-1].start:
-            raise ValueError("The deadline must be in the future and before the last option.")
+        _check_rules(request.quorum, request.expected_guests, request.deadline, slots, now)
         plan = Plan(
             plan_id=secrets.token_hex(6),
             title=request.title,
@@ -80,7 +79,7 @@ class PlanService:
         # The organiser chose the window, so they start as available for all of it.
         organiser = Member(
             phone=organiser_phone,
-            name=organiser_name,
+            name=_one_line(organiser_name, MAX_NAME_LENGTH),
             role=Role.ORGANISER,
             status=MemberStatus.REPLIED,
             joined_at=now,
@@ -89,8 +88,15 @@ class PlanService:
             web_token=secrets.token_urlsafe(16),
         )
         self._store.create_plan(plan, organiser)
+        self._store.clear_chat(organiser_phone)
         self._log(plan.plan_id, "created", f"{plan.title}: {len(slots)} options")
         return plan
+
+    def current_plan(self, phone: str) -> Plan | None:
+        """The plan this phone's messages belong to, ignoring finished ones."""
+        plan_id = self._store.active_plan_id(phone)
+        plan = self._store.get_plan(plan_id) if plan_id else None
+        return None if plan is None or logic.is_over(plan, self._clock()) else plan
 
     def join(self, join_code: str, phone: str, name: str) -> Plan:
         """Add a friend by join code. Joining twice is harmless."""
@@ -99,9 +105,15 @@ class PlanService:
             raise ValueError("That join code doesn't match a plan.")
         plan = self._plan(plan_id)
         now = self._clock()
+        if logic.is_over(plan, now):
+            raise ValueError("That plan is no longer open.")
+        current = self.current_plan(phone)
+        if current and current.plan_id != plan_id and current.organiser_phone == phone:
+            raise ValueError(f"You're organising {current.title!r}. Cancel or finish it first.")
         member = Member(
             phone=phone,
-            name=name,
+            # WhatsApp profile names are free text that ends up in prompts and messages.
+            name=_one_line(name, MAX_NAME_LENGTH),
             joined_at=now,
             last_inbound_at=now,
             web_token=secrets.token_urlsafe(16),
@@ -110,7 +122,8 @@ class PlanService:
             self._store.add_member(plan_id, member)
         except ConflictError:
             return plan
-        self._log(plan_id, "joined", name)
+        self._store.clear_chat(phone)
+        self._log(plan_id, "joined", member.name)
         return plan
 
     def record_availability(
@@ -128,6 +141,8 @@ class PlanService:
         status = MemberStatus.REPLIED if complete else MemberStatus.JOINED
         if member.status is MemberStatus.OPTED_OUT:
             status = MemberStatus.OPTED_OUT  # answering again doesn't re-enable nudges
+        if note is not None:
+            note = _one_line(note, MAX_NOTE_LENGTH)
         self._store.save_answers(plan_id, phone, answers, status, note)
         summary = ", ".join(f"{slot}={given.answer}" for slot, given in answers.items())
         self._log(plan_id, "availability", f"{member.name}: {summary}")
@@ -149,6 +164,25 @@ class PlanService:
         self._store.set_member_status(plan_id, phone, MemberStatus.OPTED_OUT)
         self._log(plan_id, "opted_out", member.name)
 
+    def change_rules(
+        self, plan_id: str, quorum: int | None = None, deadline: datetime | None = None
+    ) -> Plan:
+        """The organiser relaxes or tightens the rules. Raises ValueError if not allowed."""
+        plan = self._plan(plan_id)
+        quorum = plan.quorum if quorum is None else quorum
+        deadline = deadline or plan.deadline
+        _check_rules(quorum, plan.expected_guests, deadline, plan.slots, self._clock())
+        try:
+            self._store.change_rules(plan_id, quorum, deadline)
+        except ConflictError:
+            raise ValueError("The plan is already locked.") from None
+        self._log(plan_id, "rules_changed", f"minimum {quorum}, deadline {deadline.isoformat()}")
+        return self._plan(plan_id)
+
+    def cancel(self, plan_id: str) -> None:
+        self._store.cancel_plan(plan_id)
+        self._log(plan_id, "cancelled", "Cancelled by the organiser")
+
     def evaluate(self, plan_id: str) -> Decision:
         """What should happen next. Read-only."""
         return logic.evaluate_plan(
@@ -167,9 +201,19 @@ class PlanService:
             self._store.reopen_plan(plan_id)
         elif decision.action is Action.PROPOSE_COMPROMISE:
             self._add_compromise(plan_id, decision)
-        if decision.action is not Action.WAIT:
-            self._log(plan_id, decision.action.value, decision.reason)
+        else:
+            return decision
+        self._log(plan_id, decision.action.value, decision.reason)
         return decision
+
+    def log_if_new(self, plan_id: str, decision: Decision) -> bool:
+        """Log a decision that can repeat on every message. False if it was the last one."""
+        kind = decision.action.value
+        earlier = [event for event in self._store.list_events(plan_id) if event.kind == kind]
+        if earlier and earlier[-1].detail == decision.reason:
+            return False
+        self._log(plan_id, kind, decision.reason)
+        return True
 
     def status(self, plan_id: str) -> StatusSummary:
         plan, members, now = self._plan(plan_id), self._store.list_members(plan_id), self._clock()
@@ -215,3 +259,19 @@ class PlanService:
 
     def _log(self, plan_id: str, kind: str, detail: str) -> None:
         self._store.log_event(plan_id, Event(self._clock(), kind, detail))
+
+
+def _check_rules(
+    quorum: int, expected_guests: int, deadline: datetime, slots: Sequence[Slot], now: datetime
+) -> None:
+    if not 2 <= quorum <= expected_guests + 1:
+        raise ValueError(
+            f"The minimum headcount must be between 2 and {expected_guests + 1}, "
+            "organiser included."
+        )
+    if not now < deadline < max(slot.start for slot in slots):
+        raise ValueError("The deadline must be in the future and before the last option.")
+
+
+def _one_line(text: str, limit: int) -> str:
+    return " ".join(text.split())[:limit]

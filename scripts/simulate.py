@@ -1,19 +1,20 @@
 """Run a whole plan locally with scripted friends: no AWS account, WhatsApp or model needed.
 
-    uv run python scripts/simulate.py
+    uv run python scripts/simulate.py          # scripted, free
+    uv run python scripts/simulate.py --live   # short run with the real model on Bedrock
 
-The "heard as" lines stand in for the LLM: they are what it should extract from each
-message. Everything after that (scoring, nudges, compromise, lock, reopen) is the real code
-running against an in-memory DynamoDB.
+In the scripted run, the "heard as" lines stand in for the LLM: they are what it should
+extract from each message. Everything after that (scoring, nudges, compromise, lock, reopen) is
+the real code running against an in-memory DynamoDB.
 """
 
 from __future__ import annotations
 
-import os
+import argparse
+import sys
 from datetime import date, datetime, time
 
-import boto3
-from moto import mock_aws
+from local_table import local_store
 
 from scene_set import logic
 from scene_set.config import STANDARD_TIMINGS
@@ -175,24 +176,17 @@ def run(store: PlanStore) -> Simulation:
     return sim
 
 
-def main() -> None:
-    # Fake credentials guarantee that nothing here can reach a real account.
-    for name in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"):
-        os.environ[name] = "simulated"
-    with mock_aws():
-        table = boto3.resource("dynamodb", region_name="ap-south-1").create_table(
-            TableName="scene-set-sim",
-            BillingMode="PAY_PER_REQUEST",
-            AttributeDefinitions=[
-                {"AttributeName": key, "AttributeType": "S"} for key in ("PK", "SK")
-            ],
-            KeySchema=[
-                {"AttributeName": "PK", "KeyType": "HASH"},
-                {"AttributeName": "SK", "KeyType": "RANGE"},
-            ],
-        )
-        run(PlanStore(table))
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Run a whole plan locally.")
+    parser.add_argument("--live", action="store_true", help="use the real model (costs money)")
+    if parser.parse_args().live:
+        import live_run
+
+        return live_run.main()
+    with local_store() as store:
+        run(store)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
