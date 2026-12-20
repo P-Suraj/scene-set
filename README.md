@@ -21,8 +21,8 @@ Built for WeMakeDevs Winter Hacks (Bharat Builds Tour with AWS), December 2026.
 |---|---|
 | 1. Decision logic, DynamoDB store, local simulator | Done |
 | 2. Strands agent on Amazon Bedrock | Done, tested with a scripted model |
-| 3. WhatsApp webhook, SQS FIFO queue and worker | Done |
-| 4. Scheduled sweep: nudges and locking at the deadline | Done |
+| 3. WhatsApp webhook, SQS FIFO queue and worker | Built and tested locally, not deployed yet |
+| 4. Scheduled sweep: nudges and locking at the deadline | Built and tested locally, not deployed yet |
 | 5. Broadcasts and dropouts | Done (calendar files left out to keep it simple) |
 
 ## How it runs on AWS
@@ -65,33 +65,38 @@ load them with `uv run --env-file .env ...`.
 
 ## Deploy
 
-You need the AWS CLI, the [SAM CLI](https://docs.aws.amazon.com/serverless-application-model/)
-and Docker, plus a Meta app with the WhatsApp product (the test number is fine).
+You need AWS credentials and [uv](https://docs.astral.sh/uv/). The AWS and SAM CLIs run
+through `uvx`, and Docker isn't needed. You also need a Meta app with the WhatsApp product
+(the test number is fine). [`docs/deployment-status.md`](docs/deployment-status.md) records
+what is actually deployed and verified.
 
-1. Store the secrets in Parameter Store. They never go into the template:
+```sh
+# 1. Secrets go in Parameter Store, never in the template
+uvx --from awscli aws ssm put-parameter --region ap-south-1 --type SecureString --name /scene-set/whatsapp-token --value "<access token>"
+uvx --from awscli aws ssm put-parameter --region ap-south-1 --type SecureString --name /scene-set/app-secret --value "<Meta app secret>"
+uvx --from awscli aws ssm put-parameter --region ap-south-1 --type SecureString --name /scene-set/verify-token --value "<any random string>"
 
-   ```sh
-   aws ssm put-parameter --name /scene-set/whatsapp-token --type SecureString --value "<access token>"
-   aws ssm put-parameter --name /scene-set/app-secret     --type SecureString --value "<Meta app secret>"
-   aws ssm put-parameter --name /scene-set/verify-token   --type SecureString --value "<any random string>"
-   ```
-
-2. Build and deploy (`--use-container` builds for the Lambda Python 3.12 runtime):
-
-   ```sh
-   sam build --use-container
-   sam deploy --guided --parameter-overrides PhoneNumberId=<id> BotNumber=<number> DemoMode=true
-   ```
+# 2. Linux wheels for the dependency layer, then build and deploy
+uv export --no-dev --no-hashes --no-emit-project --frozen -o requirements-lambda.txt
+uv pip install -r requirements-lambda.txt --target build/layer/python --python-platform x86_64-manylinux_2_28 --python-version 3.12 --only-binary :all:
+uvx --python 3.12 --from aws-sam-cli sam build
+uvx --python 3.12 --from aws-sam-cli sam deploy --guided
+```
 
 3. In the Meta developer console, set the webhook URL to the `WebhookUrl` output, use the
    same verify token and subscribe to `messages`.
 4. Message the bot "plan a new year dinner" and follow along.
 
+### Without a phone
+
+`uv run python scripts/demo_deployed.py` posts signed WhatsApp payloads to the deployed
+webhook and prints the replies the worker saved. It goes through the same Lambda functions,
+queue, Bedrock and DynamoDB as a real message. Only the final WhatsApp send fails, because the
+test numbers aren't real.
+
 `DemoMode=true` sends nudges after minutes rather than hours. WhatsApp only allows free-form
-messages within 24 hours of a person's last message, so for real-world timings the nudges
-would need an approved message template. After changing dependencies, regenerate
-`src/requirements.txt` with
-`uv export --no-dev --no-hashes --no-emit-project --frozen -o src/requirements.txt`.
+messages within 24 hours of a person's last message, so real-world timings would need an
+approved message template for nudges.
 
 ## Decision rules
 
