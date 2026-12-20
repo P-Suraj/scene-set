@@ -254,3 +254,20 @@ def test_history_is_alternating_and_starts_with_the_user() -> None:
         {"role": "user", "content": [{"text": "hi"}]},
         {"role": "assistant", "content": [{"text": "hello\n\nnews"}]},
     ]
+
+
+def test_sweep_nudges_a_silent_friend_once_in_daytime(harness: Harness) -> None:
+    harness.create_and_join()
+    harness.now = START + timedelta(hours=26)  # Sat 12:00, past the 12h mark, outside quiet hours
+    first = harness.chat.sweep(harness.plan.plan_id)
+    assert {message.phone for message in first} == {"priya", "kabir"}
+    assert harness.chat.sweep(harness.plan.plan_id) == []
+
+
+def test_sweep_locks_at_the_deadline_and_tells_everyone(harness: Harness) -> None:
+    harness.create_and_join()
+    harness.send("priya", "both", answers("yes", "yes"), "Noted!")
+    harness.now = harness.plan.deadline + timedelta(minutes=1)
+    outgoing = harness.chat.sweep(harness.plan.plan_id)
+    assert harness.plan.locked_slot == WED
+    assert {message.phone for message in outgoing} == {"org", "priya", "kabir"}
