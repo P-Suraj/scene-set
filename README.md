@@ -29,21 +29,26 @@ Built for WeMakeDevs Winter Hacks (Bharat Builds Tour with AWS), December 2026.
 | 1. Decision logic, DynamoDB store, local simulator | Done |
 | 2. Strands agent on Amazon Bedrock | Implemented and tested with a scripted model; blocked by an account restriction on my free-plan AWS account |
 | 2b. Rules provider (no model) | Done; passes the same chat scenario |
-| 3. WhatsApp webhook, SQS FIFO queue and worker | Built and tested locally, not deployed yet |
-| 4. Scheduled sweep: nudges and locking at the deadline | Built and tested locally, not deployed yet |
+| 3. WhatsApp webhook, SQS FIFO queue and worker | Deployed to ap-south-1 and verified end to end with signed test payloads. Not yet connected to a real WhatsApp number |
+| 4. Scheduled sweep: nudges and locking at the deadline | Deployed and running every 5 minutes; nudge and deadline behaviour verified by tests |
 | 5. Broadcasts and dropouts | Done (calendar files left out to keep it simple) |
 
 ## How it runs on AWS
 
 ```
-WhatsApp -> Lambda Function URL (webhook) -> SQS FIFO -> worker Lambda -> Bedrock + DynamoDB
+WhatsApp -> Lambda Function URL (webhook) -> SQS FIFO -> worker Lambda -> provider + DynamoDB
                                                                       -> WhatsApp Cloud API
+           (provider: rules, deployed; or a Strands agent on Bedrock)
 EventBridge Scheduler (every 5 min) -> sweeper Lambda -> nudges, deadline locks
 ```
 
 The webhook checks Meta's signature, drops redelivered messages and queues the rest, so
 WhatsApp gets its 200 straight away. The queue keeps each sender's messages in order and
 retries failed turns, then moves them to a dead-letter queue after three failed attempts.
+
+Everything above is deployed as one SAM stack ([`template.yaml`](template.yaml)). Secrets
+live in SSM Parameter Store. [`docs/deployment-status.md`](docs/deployment-status.md) lists
+exactly what has been verified, and the writeup is in [`docs/writeup.md`](docs/writeup.md).
 
 ## Run it locally
 
@@ -103,8 +108,9 @@ uvx --python 3.12 --from aws-sam-cli sam deploy --guided
 
 `uv run python scripts/demo_deployed.py` posts signed WhatsApp payloads to the deployed
 webhook and prints the replies the worker saved. It goes through the same Lambda functions,
-queue, Bedrock and DynamoDB as a real message. Only the final WhatsApp send fails, because the
-test numbers aren't real.
+queue and DynamoDB table as a real message. The demo numbers start with `9100`, which no real
+Indian mobile number does, so the worker logs `test number ...NNNN, not sent` instead of
+calling WhatsApp. Each run uses fresh numbers, so it can be rerun.
 
 `DemoMode=true` sends nudges after minutes rather than hours. WhatsApp only allows free-form
 messages within 24 hours of a person's last message, so real-world timings would need an
