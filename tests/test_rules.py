@@ -7,6 +7,7 @@ from datetime import date, datetime
 import pytest
 from live_run import LiveRun, play
 
+from scene_set.agent.prompts import FRIEND_PROMPT
 from scene_set.agent.rules import Option, RulesAgent, find_dates, read_answers, read_plan
 from scene_set.models import IST
 from scene_set.store import PlanStore
@@ -85,3 +86,26 @@ def test_reads_a_whole_plan_from_one_message() -> None:
 def test_asks_for_what_is_missing() -> None:
     _, missing = read_plan(["dinner with 4 friends on 30th"], NOW)
     assert len(missing) == 2  # deadline and minimum
+
+
+def test_count_me_out_drops_out_and_stop_ends_reminders() -> None:
+    called: list[str] = []
+    tools = {
+        name: (lambda name=name: called.append(name)) for name in ("drop_out", "stop_reminders")
+    }
+    facts = (
+        "Now: Friday 18 December 2026, 10:00 IST\n"
+        "- 2026-12-30T19:00 = Wed 30 Dec, 7:00 PM: NOT ANSWERED YET"
+    )
+    agent = RulesAgent()
+    for text in ("sorry, count me out this time", "stop reminders please"):
+        reply = agent.reply(FRIEND_PROMPT, facts, [], text, list(_named(tools).values()))
+        assert reply.text
+    assert called == ["drop_out", "stop_reminders"]
+
+
+def _named(tools: dict[str, object]) -> dict[str, object]:
+    """Give plain functions the `tool_name` the agent looks tools up by."""
+    for name, function in tools.items():
+        function.tool_name = name  # type: ignore[attr-defined]
+    return tools
