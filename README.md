@@ -113,7 +113,7 @@ Secrets (WhatsApp token, app secret, verify token) are read from SSM Parameter S
 While **Collecting**, answers come in, slow friends get nudged, and a later start is offered
 once if it fits more people.
 
-<p align="center"><img src="docs/assets/plan-states.png" alt="Plan states: Collecting, Locked, OrganiserDecides, Reopened, Cancelled" width="100%"></p>
+<p align="center"><img src="docs/assets/plan-states.png" alt="Plan states: Collecting, Locked, OrganiserDecides, Reopened, Cancelled" width="70%"></p>
 
 ## 🧠 Design: language in a provider, decisions in code
 
