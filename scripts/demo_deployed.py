@@ -7,7 +7,8 @@ payload, so it goes through the same Lambda, SQS queue, worker, Bedrock and Dyna
 message. The test numbers can't receive WhatsApp messages, so sending fails (and is logged);
 the replies are read back from the chat history the worker saves in DynamoDB.
 
-Each line is one model turn, so a full run costs a few cents of Bedrock tokens.
+With the default rules provider it makes no model calls. With Bedrock, each line is one
+model turn.
 """
 
 from __future__ import annotations
@@ -25,13 +26,15 @@ from typing import Any
 
 import boto3
 
-# Indian mobile numbers never start with 0, so these can't belong to anyone.
-PEOPLE = {"Aarav": "910000000100", "Priya": "910000000101", "Kabir": "910000000102"}
+# Indian mobile numbers never start with 0, so these can't belong to anyone. A fresh block per
+# run means a rerun starts a new plan instead of finding the last one still active.
+_RUN = f"{secrets.randbelow(10_000):04d}"
+PEOPLE = {name: f"9100{_RUN}{index:02d}" for index, name in enumerate(("Aarav", "Priya", "Kabir"))}
 SCRIPT = [
     (
         "Aarav",
         "Hi! Plan a New Year dinner with 2 friends, 30 or 31 Dec in the evening, "
-        "at least 3 of us, decide by 29 Dec 6 PM. Priya must come. Banjara Hills.",
+        "at least 3 of us, decide by 29 Dec 6 PM. Priya must come. Near Banjara Hills.",
     ),
     ("Priya", "JOIN"),
     ("Kabir", "JOIN"),
@@ -88,8 +91,6 @@ def main() -> int:
     app_secret = boto3.client("ssm").get_parameter(
         Name="/scene-set/app-secret", WithDecryption=True
     )["Parameter"]["Value"]
-    for phone in PEOPLE.values():  # start clean, so a rerun shows only this run
-        table.delete_item(Key={"PK": f"PHONE#{phone}", "SK": "CHAT"})
     seen = dict.fromkeys(PEOPLE.values(), 0)
     join_code = ""
 

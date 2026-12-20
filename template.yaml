@@ -12,9 +12,15 @@ Parameters:
   BotNumber:
     Type: String
     Description: The bot's WhatsApp number with country code and no plus, for join links
+  ModelProvider:
+    Type: String
+    Default: rules
+    AllowedValues: [rules, bedrock]
+    Description: rules needs no model; bedrock is implemented but blocked on the author's account
   ModelId:
     Type: String
     Default: apac.amazon.nova-pro-v1:0
+    Description: Used only when ModelProvider is bedrock
   DemoMode:
     Type: String
     Default: "false"
@@ -34,6 +40,7 @@ Globals:
         SSM_PREFIX: /scene-set
         PHONE_NUMBER_ID: !Ref PhoneNumberId
         BOT_NUMBER: !Ref BotNumber
+        MODEL_PROVIDER: !Ref ModelProvider
         MODEL_ID: !Ref ModelId
         BEDROCK_REGION: !Ref AWS::Region
         DEMO_MODE: !Ref DemoMode
