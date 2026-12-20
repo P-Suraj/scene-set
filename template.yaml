@@ -27,6 +27,7 @@ Globals:
     CodeUri: src/
     MemorySize: 512
     Architectures: [x86_64]
+    Layers: [!Ref DependenciesLayer]
     Environment:
       Variables:
         TABLE_NAME: !Ref PlanTable
@@ -38,6 +39,13 @@ Globals:
         DEMO_MODE: !Ref DemoMode
 
 Resources:
+  # Linux wheels installed by uv (see README), so building works on Windows without Docker.
+  DependenciesLayer:
+    Type: AWS::Serverless::LayerVersion
+    Properties:
+      ContentUri: build/layer/
+      CompatibleRuntimes: [python3.12]
+
   PlanTable:
     Type: AWS::DynamoDB::Table
     DeletionPolicy: Delete
