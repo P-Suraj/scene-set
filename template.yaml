@@ -2,7 +2,40 @@ AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 Description: Scene Set - a WhatsApp agent that gets friends to agree on a plan
 
-# Holds the data layer only for now. Each Lambda is added together with its handler.
+# Secrets are not parameters. Put them in SSM Parameter Store before deploying (see README):
+#   /scene-set/whatsapp-token, /scene-set/app-secret, /scene-set/verify-token
+
+Parameters:
+  PhoneNumberId:
+    Type: String
+    Description: WhatsApp Cloud API phone number id (not the phone number)
+  BotNumber:
+    Type: String
+    Description: The bot's WhatsApp number with country code and no plus, for join links
+  ModelId:
+    Type: String
+    Default: apac.amazon.nova-pro-v1:0
+  DemoMode:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: true shrinks nudge timings to minutes and turns quiet hours off
+
+Globals:
+  Function:
+    Runtime: python3.12
+    CodeUri: src/
+    MemorySize: 512
+    Architectures: [x86_64]
+    Environment:
+      Variables:
+        TABLE_NAME: !Ref PlanTable
+        SSM_PREFIX: /scene-set
+        PHONE_NUMBER_ID: !Ref PhoneNumberId
+        BOT_NUMBER: !Ref BotNumber
+        MODEL_ID: !Ref ModelId
+        BEDROCK_REGION: !Ref AWS::Region
+        DEMO_MODE: !Ref DemoMode
 
 Resources:
   PlanTable:
@@ -25,6 +58,75 @@ Resources:
         AttributeName: expires_at
         Enabled: true
 
+  # FIFO with one group per sender keeps each person's messages in order.
+  MessageQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      FifoQueue: true
+      VisibilityTimeout: 180
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt DeadLetterQueue.Arn
+        maxReceiveCount: 3
+
+  DeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      FifoQueue: true
+      MessageRetentionPeriod: 1209600
+
+  WebhookFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: scene_set.handlers.webhook
+      Timeout: 10
+      Environment:
+        Variables:
+          QUEUE_URL: !Ref MessageQueue
+      FunctionUrlConfig:
+        AuthType: NONE  # Meta can't sign in; every POST is checked against the app secret
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref PlanTable}
+        - SQSSendMessagePolicy: {QueueName: !GetAtt MessageQueue.QueueName}
+        - SSMParameterReadPolicy: {ParameterName: scene-set/*}
+
+  WorkerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: scene_set.handlers.worker
+      Timeout: 120
+      Events:
+        Messages:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt MessageQueue.Arn
+            BatchSize: 1
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref PlanTable}
+        - SSMParameterReadPolicy: {ParameterName: scene-set/*}
+        - Statement:
+            - Effect: Allow
+              Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+              Resource: "*"
+
+  SweeperFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: scene_set.handlers.sweeper
+      Timeout: 120
+      Events:
+        Every5Minutes:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: rate(5 minutes)
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref PlanTable}
+        - SSMParameterReadPolicy: {ParameterName: scene-set/*}
+
 Outputs:
+  WebhookUrl:
+    Description: Paste this into the WhatsApp webhook settings in the Meta developer console
+    Value: !GetAtt WebhookFunctionUrl.FunctionUrl
   TableName:
     Value: !Ref PlanTable
+  DeadLetterQueueUrl:
+    Value: !Ref DeadLetterQueue
