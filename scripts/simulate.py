@@ -2,6 +2,7 @@
 
     uv run python scripts/simulate.py          # scripted, free
     uv run python scripts/simulate.py --live   # short run with the real model on Bedrock
+    uv run python scripts/simulate.py --rules  # the same chat scenario, rules provider, free
 
 In the scripted run, the "heard as" lines stand in for the LLM: they are what it should
 extract from each message. Everything after that (scoring, nudges, compromise, lock, reopen) is
@@ -179,10 +180,14 @@ def run(store: PlanStore) -> Simulation:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run a whole plan locally.")
     parser.add_argument("--live", action="store_true", help="use the real model (costs money)")
-    if parser.parse_args().live:
+    parser.add_argument(
+        "--rules", action="store_true", help="the live chat scenario with the rules provider (free)"
+    )
+    args = parser.parse_args()
+    if args.live or args.rules:
         import live_run
 
-        return live_run.main()
+        return live_run.main("rules" if args.rules else None)
     with local_store() as store:
         run(store)
     return 0

@@ -12,7 +12,7 @@ from datetime import datetime
 
 from scene_set import config, logic, messages
 from scene_set.agent import prompts
-from scene_set.agent.chat import ChatAgent, ChatReply
+from scene_set.agent.chat import ChatReply, Replier
 from scene_set.agent.tools import Turn, friend_tools, organiser_tools, recipients
 from scene_set.logic import Action, Decision, NudgeKind
 from scene_set.messages import Outgoing
@@ -29,7 +29,7 @@ class Conversation:
     def __init__(
         self,
         store: PlanStore,
-        chat: ChatAgent,
+        chat: Replier,
         clock: Callable[[], datetime],
         bot_number: str,
         on_reply: Callable[[ChatReply], None] = lambda reply: None,

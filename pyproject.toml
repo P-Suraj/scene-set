@@ -21,7 +21,7 @@ packages = ["src/scene_set"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["tests"]
+pythonpath = ["tests", "scripts"]
 
 [tool.ruff]
 line-length = 100

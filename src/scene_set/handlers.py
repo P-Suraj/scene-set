@@ -20,7 +20,7 @@ from typing import Any
 
 import boto3
 
-from scene_set.agent.chat import ChatAgent, ChatReply, bedrock_model
+from scene_set.agent.chat import ChatReply, make_agent
 from scene_set.config import model_settings
 from scene_set.conversation import Conversation
 from scene_set.messages import Outgoing
@@ -64,7 +64,7 @@ def conversation() -> Conversation:
 
     return Conversation(
         store(),
-        ChatAgent(bedrock_model(model_settings())),
+        make_agent(model_settings()),
         now,
         bot_number=os.environ["BOT_NUMBER"],
         on_reply=log_usage,

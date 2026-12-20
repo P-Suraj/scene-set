@@ -48,6 +48,8 @@ DEFAULT_MODEL_ID = "apac.amazon.nova-pro-v1:0"
 
 @dataclass(frozen=True)
 class ModelSettings:
+    provider: str
+    """bedrock (an LLM through Strands) or rules (deterministic parsing, no model)."""
     model_id: str
     region: str
     effort: str
@@ -56,6 +58,7 @@ class ModelSettings:
 
 def model_settings() -> ModelSettings:
     return ModelSettings(
+        provider=os.environ.get("MODEL_PROVIDER", "bedrock").strip().lower(),
         model_id=os.environ.get("MODEL_ID", DEFAULT_MODEL_ID),
         region=os.environ.get("BEDROCK_REGION", "ap-south-1"),
         # Claude only. Short chat turns don't need deep thinking, and low is quick and cheap.

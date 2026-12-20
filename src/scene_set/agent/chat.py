@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Protocol
 
 from strands import Agent
 from strands.hooks import AfterToolCallEvent
@@ -28,6 +28,29 @@ class ChatReply:
     """None when the model produced nothing usable, for example after a refusal."""
     stop_reason: str
     usage: dict[str, int]
+
+
+class Replier(Protocol):
+    """What the conversation needs from a provider: one reply, using the given tools."""
+
+    def reply(
+        self,
+        prompt: str,
+        facts: str,
+        history: Sequence[ChatTurn],
+        text: str,
+        tools: Sequence[Tool],
+    ) -> ChatReply: ...
+
+
+def make_agent(settings: ModelSettings) -> Replier:
+    if settings.provider == "rules":
+        from scene_set.agent.rules import RulesAgent
+
+        return RulesAgent()
+    if settings.provider != "bedrock":
+        raise ValueError(f"Unknown MODEL_PROVIDER {settings.provider!r}: use bedrock or rules")
+    return ChatAgent(bedrock_model(settings))
 
 
 class ChatAgent:

@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import textwrap
 from collections import Counter
+from dataclasses import replace
 from datetime import datetime
 
 from local_table import local_store
 
-from scene_set.agent.chat import ChatAgent, ChatReply, bedrock_model
+from scene_set.agent.chat import ChatReply, Replier, make_agent
 from scene_set.config import model_settings
 from scene_set.conversation import Conversation
 from scene_set.models import IST, Plan
@@ -32,13 +33,13 @@ FRI_LATE = "2027-01-01T19:30"
 
 
 class LiveRun:
-    def __init__(self, store: PlanStore) -> None:
+    def __init__(self, store: PlanStore, agent: Replier) -> None:
         self.store = store
         self.usage: Counter[str] = Counter()
         self.failures: list[str] = []
         self.conversation = Conversation(
             store,
-            ChatAgent(bedrock_model(model_settings())),
+            agent,
             lambda: NOW,
             bot_number="15550001111",
             on_reply=self._track,
@@ -119,10 +120,15 @@ def play(run: LiveRun) -> None:
     run.check("moves when a must-attend drops out", THU, run.plan and run.plan.locked_slot)
 
 
-def main() -> int:
+def main(provider: str | None = None) -> int:
     settings = model_settings()
-    print(f"Model {settings.model_id} in {settings.region}")
-    with local_store(allow_bedrock=True) as store:
-        run = LiveRun(store)
+    if provider:
+        settings = replace(settings, provider=provider)
+    if settings.provider == "rules":
+        print("Rules provider: no model, no cost")
+    else:
+        print(f"Model {settings.model_id} in {settings.region}")
+    with local_store(allow_bedrock=settings.provider != "rules") as store:
+        run = LiveRun(store, make_agent(settings))
         play(run)
         return run.report()
