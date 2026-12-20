@@ -12,7 +12,7 @@ Built for WeMakeDevs Winter Hacks (Bharat Builds Tour with AWS), December 2026.
 - The agent reads messy replies ("can't do sat, sun maybe after 7") and turns them into
   structured availability through tools. It also writes the messages.
 - Scoring, quorum, locking, reopening and nudge timing are pure functions in
-  [`scene_set/logic.py`](scene_set/logic.py) with unit tests. The agent can ask for a
+  [`src/scene_set/logic.py`](src/scene_set/logic.py) with unit tests. The agent can ask for a
   decision, but it can't override one.
 
 ## Status
@@ -20,10 +20,22 @@ Built for WeMakeDevs Winter Hacks (Bharat Builds Tour with AWS), December 2026.
 | Milestone | State |
 |---|---|
 | 1. Decision logic, DynamoDB store, local simulator | Done |
-| 2. Strands agent on Amazon Bedrock | Built, tested with a scripted model; live run pending |
-| 3. WhatsApp webhook, SQS and worker | Next |
-| 4. Scheduled nudges | Planned |
-| 5. Broadcasts, calendar files, dropouts | Planned |
+| 2. Strands agent on Amazon Bedrock | Done, tested with a scripted model |
+| 3. WhatsApp webhook, SQS FIFO queue and worker | Done |
+| 4. Scheduled sweep: nudges and locking at the deadline | Done |
+| 5. Broadcasts and dropouts | Done (calendar files left out to keep it simple) |
+
+## How it runs on AWS
+
+```
+WhatsApp -> Lambda Function URL (webhook) -> SQS FIFO -> worker Lambda -> Bedrock + DynamoDB
+                                                                      -> WhatsApp Cloud API
+EventBridge Scheduler (every 5 min) -> sweeper Lambda -> nudges, deadline locks
+```
+
+The webhook checks Meta's signature, drops redelivered messages and queues the rest, so
+WhatsApp gets its 200 straight away. The queue keeps each sender's messages in order and
+retries failed turns, then moves them to a dead-letter queue after three failed attempts.
 
 ## Run it locally
 
@@ -50,6 +62,36 @@ The default model is Amazon Nova Pro, called from Mumbai through the Asia Pacifi
 cross-region profile. Set `MODEL_ID` to use another one, such as `apac.amazon.nova-lite-v1:0`
 or `global.anthropic.claude-sonnet-5-5`. [`.env.example`](.env.example) lists the settings;
 load them with `uv run --env-file .env ...`.
+
+## Deploy
+
+You need the AWS CLI, the [SAM CLI](https://docs.aws.amazon.com/serverless-application-model/)
+and Docker, plus a Meta app with the WhatsApp product (the test number is fine).
+
+1. Store the secrets in Parameter Store. They never go into the template:
+
+   ```sh
+   aws ssm put-parameter --name /scene-set/whatsapp-token --type SecureString --value "<access token>"
+   aws ssm put-parameter --name /scene-set/app-secret     --type SecureString --value "<Meta app secret>"
+   aws ssm put-parameter --name /scene-set/verify-token   --type SecureString --value "<any random string>"
+   ```
+
+2. Build and deploy (`--use-container` builds for the Lambda Python 3.12 runtime):
+
+   ```sh
+   sam build --use-container
+   sam deploy --guided --parameter-overrides PhoneNumberId=<id> BotNumber=<number> DemoMode=true
+   ```
+
+3. In the Meta developer console, set the webhook URL to the `WebhookUrl` output, use the
+   same verify token and subscribe to `messages`.
+4. Message the bot "plan a new year dinner" and follow along.
+
+`DemoMode=true` sends nudges after minutes rather than hours. WhatsApp only allows free-form
+messages within 24 hours of a person's last message, so for real-world timings the nudges
+would need an approved message template. After changing dependencies, regenerate
+`src/requirements.txt` with
+`uv export --no-dev --no-hashes --no-emit-project --frozen -o src/requirements.txt`.
 
 ## Decision rules
 

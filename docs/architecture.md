@@ -1,6 +1,6 @@
 # Architecture
 
-This grows with each milestone. So far it covers the code layers and the table.
+How the code is split, how messages flow on AWS, and the table layout.
 
 ## Layers
 
@@ -12,7 +12,9 @@ This grows with each milestone. So far it covers the code layers and the table.
 | `service.py` | Loads state, asks `logic` for the decision, saves the result | Through the store |
 | `agent/` | Prompts, tools and the Strands agent | Bedrock |
 | `messages.py` | Fixed wording for anything that states a date, place or guest list | No |
-| `conversation.py` | One incoming message, start to finish | Through the others |
+| `conversation.py` | One incoming message, start to finish; the scheduled sweep | Through the others |
+| `whatsapp.py` | Webhook parsing, signature check, sending | Graph API |
+| `handlers.py` | Lambda entry points: webhook, worker, sweeper | SQS, SSM |
 
 ## What happens to a message
 
@@ -22,6 +24,18 @@ This grows with each milestone. So far it covers the code layers and the table.
 3. Code evaluates the plan and locks, reopens or proposes a compromise if the rules say so.
 4. Code writes the announcements. They also go into each recipient's chat history, so a later
    "yes, works" makes sense to the model.
+
+## On AWS
+
+1. **Webhook** (Lambda Function URL): answers Meta's verification handshake, checks the
+   `X-Hub-Signature-256` header, claims each message id in DynamoDB so redeliveries are
+   dropped, and queues the message on an SQS FIFO queue grouped by sender.
+2. **Worker** (SQS trigger, batch of one): runs the conversation and sends the replies. An
+   error leaves the message on the queue; after three tries it goes to a dead-letter queue.
+3. **Sweeper** (EventBridge Scheduler, every five minutes): for each plan still collecting
+   answers, applies the deadline decision and sends any nudges that are due.
+
+Secrets (WhatsApp token, app secret, verify token) are SecureStrings in SSM Parameter Store.
 
 ## Limits on the agent
 
