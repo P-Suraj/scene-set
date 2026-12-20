@@ -1,0 +1,9 @@
+stateDiagram-v2
+    [*] --> Collecting: organiser creates plan
+    Collecting --> Locked: all answered or deadline, minimum met
+    Collecting --> OrganiserDecides: deadline, nothing works
+    OrganiserDecides --> Collecting: lower minimum or extend deadline
+    Locked --> Reopened: must-attend or too many drop out
+    Reopened --> Locked: next best slot works
+    Collecting --> Cancelled: organiser cancels
+    Locked --> [*]: the event happens

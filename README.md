@@ -102,62 +102,18 @@ It also understands Hinglish. This exchange is from the local chat scenario
 One AWS SAM stack ([`template.yaml`](template.yaml)), fully serverless, deployed in Mumbai.
 Secrets (WhatsApp token, app secret, verify token) are read from SSM Parameter Store at runtime.
 
-```mermaid
-flowchart LR
-    U(["Friend sends a<br/>WhatsApp message"]) --> W["λ Webhook<br/>verify signature, dedupe"]
-    W --> Q[("SQS FIFO<br/>ordered per sender")]
-    Q --> K["λ Worker"]
-    K --> P("Language provider<br/>rules or Bedrock")
-    P -->|narrow tools| S["Service + logic<br/>pure, tested Python"]
-    S --> D[("DynamoDB")]
-    K --> R(["Replies via<br/>WhatsApp Cloud API"])
-    Q -.->|3 failures| DLQ[("Dead-letter queue")]
-    E["EventBridge<br/>every 5 min"] --> X["λ Sweeper<br/>nudges, deadline locks"]
-    X --> S
-```
+<p align="center"><img src="docs/assets/architecture.png" alt="Architecture: WhatsApp to webhook Lambda, SQS FIFO, worker Lambda, language provider, service and logic, DynamoDB; EventBridge sweeper every 5 minutes; dead-letter queue after 3 failures" width="100%"></p>
 
 ### The life of one message
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant F as 📱 Friend
-    participant W as λ Webhook
-    participant Q as SQS FIFO
-    participant K as λ Worker
-    participant P as Provider
-    participant L as Logic
-    participant D as DynamoDB
-    F->>W: "30th works, 31st only after 8"
-    W->>W: check X-Hub-Signature-256
-    W->>D: claim message id (conditional put)
-    W->>Q: enqueue (group = sender)
-    W-->>F: 200 OK in milliseconds
-    Q->>K: deliver in order
-    K->>P: message + current facts + tools
-    P->>D: record_availability(30 yes, 31 yes from 20:00)
-    K->>L: evaluate the plan
-    L-->>K: LOCK Wed 30 Dec (everyone answered, quorum met)
-    K->>D: lock plan (conditional write)
-    K->>F: reply + announcement to everyone
-```
+<p align="center"><img src="docs/assets/message-flow.png" alt="Sequence: a friend's message is signature-checked, deduplicated, queued per sender, answered in milliseconds, then the worker records availability, logic decides to lock, and everyone is told" width="100%"></p>
 
 ### How a plan moves
 
 While **Collecting**, answers come in, slow friends get nudged, and a later start is offered
 once if it fits more people.
 
-```mermaid
-stateDiagram-v2
-    [*] --> Collecting: organiser creates plan
-    Collecting --> Locked: all answered or deadline, minimum met
-    Collecting --> OrganiserDecides: deadline, nothing works
-    OrganiserDecides --> Collecting: lower minimum or extend deadline
-    Locked --> Reopened: must-attend or too many drop out
-    Reopened --> Locked: next best slot works
-    Collecting --> Cancelled: organiser cancels
-    Locked --> [*]: the event happens
-```
+<p align="center"><img src="docs/assets/plan-states.png" alt="Plan states: Collecting, Locked, OrganiserDecides, Reopened, Cancelled" width="100%"></p>
 
 ## 🧠 Design: language in a provider, decisions in code
 

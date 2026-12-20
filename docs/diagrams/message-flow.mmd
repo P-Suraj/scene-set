@@ -1,0 +1,21 @@
+sequenceDiagram
+    autonumber
+    participant F as 📱 Friend
+    participant W as λ Webhook
+    participant Q as SQS FIFO
+    participant K as λ Worker
+    participant P as Provider
+    participant L as Logic
+    participant D as DynamoDB
+    F->>W: "30th works, 31st only after 8"
+    W->>W: check X-Hub-Signature-256
+    W->>D: claim message id (conditional put)
+    W->>Q: enqueue (group = sender)
+    W-->>F: 200 OK in milliseconds
+    Q->>K: deliver in order
+    K->>P: message + current facts + tools
+    P->>D: record_availability(30 yes, 31 yes from 20:00)
+    K->>L: evaluate the plan
+    L-->>K: LOCK Wed 30 Dec (everyone answered, quorum met)
+    K->>D: lock plan (conditional write)
+    K->>F: reply + announcement to everyone
