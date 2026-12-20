@@ -13,6 +13,7 @@ import base64
 import json
 import logging
 import os
+import time
 from dataclasses import asdict
 from datetime import datetime
 from functools import cache
@@ -44,12 +45,22 @@ def now() -> datetime:
     return datetime.now(IST)
 
 
-@cache
+# Secrets are re-read after this long, so a rotated token (Meta's test tokens last a day)
+# takes effect without a redeploy.
+SECRET_TTL_SECONDS = 300
+_secrets: dict[str, tuple[float, str]] = {}
+
+
 def secret(name: str) -> str:
     """Secrets live in SSM Parameter Store as SecureStrings, never in the template."""
+    cached = _secrets.get(name)
+    if cached and time.monotonic() - cached[0] < SECRET_TTL_SECONDS:
+        return cached[1]
     prefix = os.environ.get("SSM_PREFIX", "/scene-set")
     response = boto3.client("ssm").get_parameter(Name=f"{prefix}/{name}", WithDecryption=True)
-    return str(response["Parameter"]["Value"])
+    value = str(response["Parameter"]["Value"])
+    _secrets[name] = (time.monotonic(), value)
+    return value
 
 
 @cache
@@ -71,7 +82,6 @@ def conversation() -> Conversation:
     )
 
 
-@cache
 def whatsapp() -> WhatsAppClient:
     return WhatsAppClient(secret("whatsapp-token"), os.environ["PHONE_NUMBER_ID"])
 
