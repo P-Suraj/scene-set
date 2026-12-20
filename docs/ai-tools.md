@@ -13,5 +13,5 @@ The tour rules ask for every AI tool used, so this list is updated as the projec
 
 | Service | Used for |
 |---|---|
-| Amazon Nova Pro on Amazon Bedrock | Understanding replies and writing chat messages |
+| Amazon Nova Pro on Amazon Bedrock | The `bedrock` provider: understanding replies and writing chat messages. Implemented, but not used in the deployed demo because my free-plan account is blocked from Bedrock. The deployed `rules` provider uses no AI model |
 | Strands Agents SDK | Running the model and its tools (open source, by AWS) |
