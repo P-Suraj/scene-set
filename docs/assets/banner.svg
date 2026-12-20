@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="340" viewBox="0 0 1200 340" font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif">
+  <rect width="1200" height="340" rx="20" fill="#0f172a"/>
+  <!-- left: name and pitch -->
+  <text x="64" y="128" font-size="64" font-weight="700" fill="#f8fafc">Scene Set</text>
+  <text x="66" y="176" font-size="24" fill="#cbd5e1">The WhatsApp assistant that gets your</text>
+  <text x="66" y="208" font-size="24" fill="#cbd5e1">friends to agree on a date.</text>
+  <g font-size="15" fill="#94a3b8">
+    <rect x="66" y="242" width="150" height="32" rx="16" fill="#1e293b"/>
+    <text x="141" y="263" text-anchor="middle">AWS serverless</text>
+    <rect x="228" y="242" width="174" height="32" rx="16" fill="#1e293b"/>
+    <text x="315" y="263" text-anchor="middle">English + Hinglish</text>
+    <rect x="414" y="242" width="160" height="32" rx="16" fill="#1e293b"/>
+    <text x="494" y="263" text-anchor="middle">Tested decisions</text>
+  </g>
+  <!-- right: a short chat -->
+  <rect x="690" y="40" width="450" height="260" rx="16" fill="#e7ded4"/>
+  <rect x="706" y="58" width="256" height="44" rx="12" fill="#ffffff"/>
+  <text x="722" y="86" font-size="17" fill="#111827">30th works, 31st only after 8</text>
+  <rect x="808" y="116" width="316" height="68" rx="12" fill="#d9fdd3"/>
+  <text x="824" y="142" font-size="16" fill="#111827">Wed 30 Dec, 7 PM: yes</text>
+  <text x="824" y="168" font-size="16" fill="#111827">Thu 31 Dec, 7 PM: yes, from 8 PM</text>
+  <rect x="706" y="198" width="204" height="44" rx="12" fill="#ffffff"/>
+  <text x="722" y="226" font-size="17" fill="#111827">both are fine for me</text>
+  <rect x="812" y="252" width="312" height="34" rx="12" fill="#d9fdd3"/>
+  <text x="828" y="275" font-size="16" font-weight="600" fill="#111827">New Year dinner is on: Wed 30 Dec</text>
+</svg>

@@ -4,7 +4,7 @@ Only what is listed as verified here should be claimed in the README or the writ
 
 | Item | State | Checked |
 |---|---|---|
-| Unit and conversation tests (119) | Passing | 2026-12-20 |
+| Unit and conversation tests (120) | Passing | 2026-12-20 |
 | Rules provider (`MODEL_PROVIDER=rules`, deployed default) | Passes the full live chat scenario locally (`simulate.py --rules`) and the demo script's conversation | 2026-12-20 |
 | `sam build` on Windows without Docker | Works | 2026-12-20 |
 | Bedrock model calls from this account | **Blocked**: every model, Nova included, returns `ValidationException: Operation not allowed` in ap-south-1 and us-east-1 (`authorizationStatus: NOT_AUTHORIZED`). This is an account restriction. The Bedrock provider stays in the code, unused by the deployed stack | 2026-12-20 |

@@ -72,7 +72,7 @@ One SAM stack in ap-south-1 (Mumbai):
 
 ## What is verified
 
-- **Tests:** 119 unit and conversation tests pass, with ruff and strict mypy clean.
+- **Tests:** 120 unit and conversation tests pass, with ruff and strict mypy clean.
 - **Deployment:** the stack is deployed to ap-south-1. `scripts/demo_deployed.py` sends signed
   WhatsApp payloads to the live webhook URL, and every step works end to end through SQS, the
   worker and DynamoDB. The plan is created, friends join and answer (including "only after
