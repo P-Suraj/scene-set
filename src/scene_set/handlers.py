@@ -117,17 +117,30 @@ def webhook(event: Event, context: object) -> Event:
         challenge = verify_challenge(
             event.get("queryStringParameters") or {}, secret("verify-token")
         )
-        return _response(200, challenge) if challenge is not None else _response(403, "forbidden")
+        if challenge is None:
+            logger.info("webhook GET handshake: wrong verify token, rejected with 403")
+            return _response(403, "forbidden")
+        logger.info("webhook GET handshake: verified")
+        return _response(200, challenge)
 
     body = event.get("body") or ""
     raw = base64.b64decode(body) if event.get("isBase64Encoded") else body.encode()
     headers = {key.lower(): value for key, value in (event.get("headers") or {}).items()}
     if not signature_valid(raw, headers.get("x-hub-signature-256"), secret("app-secret")):
+        logger.warning(
+            "webhook POST: signature FAILED (header %s), %d bytes, rejected with 401",
+            "present" if headers.get("x-hub-signature-256") else "missing",
+            len(raw),
+        )
         return _response(401, "bad signature")
 
+    payload = json.loads(raw)
+    messages = parse_messages(payload)
     queue = boto3.client("sqs")
-    for message in parse_messages(json.loads(raw)):
+    queued = duplicates = 0
+    for message in messages:
         if not store().claim_message(message.message_id, now()):
+            duplicates += 1
             continue  # Meta redelivers when it doesn't hear back quickly
         queue.send_message(
             QueueUrl=os.environ["QUEUE_URL"],
@@ -136,7 +149,26 @@ def webhook(event: Event, context: object) -> Event:
             MessageGroupId=message.phone,
             MessageDeduplicationId=message.message_id,
         )
+        queued += 1
+    logger.info(
+        "webhook POST: signature ok, %d text message(s), %d queued, %d duplicate(s), "
+        "%d status update(s), senders %s",
+        len(messages),
+        queued,
+        duplicates,
+        _status_count(payload),
+        ", ".join(f"...{message.phone[-4:]}" for message in messages) or "none",
+    )
     return _response(200, "ok")
+
+
+def _status_count(payload: Event) -> int:
+    """Delivery and read receipts, which Meta posts to the same webhook."""
+    return sum(
+        len(change.get("value", {}).get("statuses", []))
+        for entry in payload.get("entry", [])
+        for change in entry.get("changes", [])
+    )
 
 
 def _response(status: int, body: str) -> Event:
