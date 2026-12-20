@@ -7,10 +7,17 @@ and reopens the plan if someone important drops out.
 
 Built for WeMakeDevs Winter Hacks (Bharat Builds Tour with AWS), December 2026.
 
-## The LLM handles language; deterministic code handles decisions
+## Language goes through a provider; deterministic code makes the decisions
 
-- The agent reads messy replies ("can't do sat, sun maybe after 7") and turns them into
-  structured availability through tools. It also writes the messages.
+- A provider reads messy replies ("can't do sat, sun maybe after 7", "30 ko office hai, 1st
+  pakka") and turns them into structured availability through tools. It also writes the chat
+  replies. There are two providers with the same interface, chosen by `MODEL_PROVIDER`:
+  - **`rules`** (the deployed default) uses no model. It parses days and dates,
+    yes/no/maybe, "only after 7:30" conditions, "stop" and light Hinglish, and replies from
+    templates. Code is in [`src/scene_set/agent/rules.py`](src/scene_set/agent/rules.py).
+  - **`bedrock`** runs a Strands agent on Amazon Bedrock (Amazon Nova by default). It is
+    implemented and tested with a scripted model, but it can't run on my free-plan AWS
+    account: an account restriction makes every Bedrock model return "Operation not allowed".
 - Scoring, quorum, locking, reopening and nudge timing are pure functions in
   [`src/scene_set/logic.py`](src/scene_set/logic.py) with unit tests. The agent can ask for a
   decision, but it can't override one.
@@ -20,7 +27,8 @@ Built for WeMakeDevs Winter Hacks (Bharat Builds Tour with AWS), December 2026.
 | Milestone | State |
 |---|---|
 | 1. Decision logic, DynamoDB store, local simulator | Done |
-| 2. Strands agent on Amazon Bedrock | Done, tested with a scripted model |
+| 2. Strands agent on Amazon Bedrock | Implemented and tested with a scripted model; blocked by an account restriction on my free-plan AWS account |
+| 2b. Rules provider (no model) | Done; passes the same chat scenario |
 | 3. WhatsApp webhook, SQS FIFO queue and worker | Built and tested locally, not deployed yet |
 | 4. Scheduled sweep: nudges and locking at the deadline | Built and tested locally, not deployed yet |
 | 5. Broadcasts and dropouts | Done (calendar files left out to keep it simple) |
@@ -43,13 +51,14 @@ You need [uv](https://docs.astral.sh/uv/). No AWS account is needed for these co
 
 ```sh
 uv sync
-uv run python scripts/simulate.py   # a full plan with five scripted friends
+uv run python scripts/simulate.py          # a full plan with five scripted friends
+uv run python scripts/simulate.py --rules  # the eleven-message chat scenario, rules provider
 uv run pytest
 uv run ruff check .
 uv run mypy
 ```
 
-To use the real model, set up AWS credentials with Bedrock access:
+To use the Bedrock provider, set up AWS credentials with Bedrock access:
 
 ```sh
 uv run python scripts/check_bedrock.py      # finds a working region, makes one tiny call

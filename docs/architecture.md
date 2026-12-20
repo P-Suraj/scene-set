@@ -10,7 +10,7 @@ How the code is split, how messages flow on AWS, and the table layout.
 | `logic.py` | Every decision: scoring, quorum, lock, reopen, compromise, nudge timing | No |
 | `store.py` | DynamoDB reads and writes | Yes |
 | `service.py` | Loads state, asks `logic` for the decision, saves the result | Through the store |
-| `agent/` | Prompts, tools and the Strands agent | Bedrock |
+| `agent/` | Prompts, tools, the Strands agent (`chat.py`) and the model-free rules provider (`rules.py`) | Bedrock, when that provider is chosen |
 | `messages.py` | Fixed wording for anything that states a date, place or guest list | No |
 | `conversation.py` | One incoming message, start to finish; the scheduled sweep | Through the others |
 | `whatsapp.py` | Webhook parsing, signature check, sending | Graph API |
