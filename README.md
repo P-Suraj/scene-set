@@ -85,6 +85,9 @@ uvx --from awscli aws ssm put-parameter --region ap-south-1 --type SecureString 
 uvx --from awscli aws ssm put-parameter --region ap-south-1 --type SecureString --name /scene-set/app-secret --value "<Meta app secret>"
 uvx --from awscli aws ssm put-parameter --region ap-south-1 --type SecureString --name /scene-set/verify-token --value "<any random string>"
 
+# (If your Windows user folder has a space, the aws launcher fails: use boto3's
+#  ssm.put_parameter(..., Type="SecureString") instead.)
+
 # 2. Linux wheels for the dependency layer, then build and deploy
 uv export --no-dev --no-hashes --no-emit-project --frozen -o requirements-lambda.txt
 uv pip install -r requirements-lambda.txt --target build/layer/python --python-platform x86_64-manylinux_2_28 --python-version 3.12 --only-binary :all:
