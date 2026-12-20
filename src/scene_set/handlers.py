@@ -76,9 +76,21 @@ def whatsapp() -> WhatsAppClient:
     return WhatsAppClient(secret("whatsapp-token"), os.environ["PHONE_NUMBER_ID"])
 
 
+# Indian mobile numbers never start with 0, so "9100..." can't be a real person. The simulators
+# and demo_deployed.py use this block.
+TEST_NUMBER_PREFIX = "9100"
+
+
+def is_test_number(phone: str) -> bool:
+    return phone.startswith(TEST_NUMBER_PREFIX)
+
+
 def send_all(outgoing: list[Outgoing]) -> None:
     client = whatsapp()
     for message in outgoing:
+        if is_test_number(message.phone):
+            logger.info("test number ...%s, not sent", message.phone[-4:])
+            continue
         try:
             client.send_text(message.phone, message.text)
         except Exception:

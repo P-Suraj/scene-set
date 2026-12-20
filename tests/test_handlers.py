@@ -80,3 +80,17 @@ def test_valid_post_is_queued_once_even_when_redelivered(queue: Any) -> None:
     assert handlers.webhook(signed_post(BODY), None)["statusCode"] == 200
     assert handlers.webhook(signed_post(BODY), None)["statusCode"] == 200
     assert queue() == 1
+
+
+def test_test_numbers_are_logged_not_sent(monkeypatch: pytest.MonkeyPatch) -> None:
+    sent: list[str] = []
+
+    class FakeClient:
+        def send_text(self, phone: str, text: str) -> None:
+            sent.append(phone)
+
+    monkeypatch.setattr(handlers, "whatsapp", lambda: FakeClient())
+    handlers.send_all(
+        [handlers.Outgoing("910000000101", "hi"), handlers.Outgoing("919812345678", "hi")]
+    )
+    assert sent == ["919812345678"]
