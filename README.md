@@ -104,15 +104,15 @@ Secrets (WhatsApp token, app secret, verify token) are read from SSM Parameter S
 
 ```mermaid
 flowchart LR
-    U(["📱 Friend sends<br/>a WhatsApp message"]) --> W["λ Webhook<br/>verify signature<br/>dedupe"]
+    U(["Friend sends a<br/>WhatsApp message"]) --> W["λ Webhook<br/>verify signature, dedupe"]
     W --> Q[("SQS FIFO<br/>ordered per sender")]
     Q --> K["λ Worker"]
-    K --> P{{"Language provider<br/>rules · Bedrock"}}
+    K --> P("Language provider<br/>rules or Bedrock")
     P -->|narrow tools| S["Service + logic<br/>pure, tested Python"]
-    S <--> D[("DynamoDB")]
-    K --> R(["📱 Replies via<br/>WhatsApp Cloud API"])
+    S --> D[("DynamoDB")]
+    K --> R(["Replies via<br/>WhatsApp Cloud API"])
     Q -.->|3 failures| DLQ[("Dead-letter queue")]
-    E["⏰ EventBridge<br/>every 5 min"] --> X["λ Sweeper<br/>nudges · deadline locks"]
+    E["EventBridge<br/>every 5 min"] --> X["λ Sweeper<br/>nudges, deadline locks"]
     X --> S
 ```
 
@@ -144,10 +144,12 @@ sequenceDiagram
 
 ### How a plan moves
 
+While **Collecting**, answers come in, slow friends get nudged, and a later start is offered
+once if it fits more people.
+
 ```mermaid
 stateDiagram-v2
     [*] --> Collecting: organiser creates plan
-    Collecting --> Collecting: answers, nudges, a later start offered once
     Collecting --> Locked: all answered or deadline, minimum met
     Collecting --> OrganiserDecides: deadline, nothing works
     OrganiserDecides --> Collecting: lower minimum or extend deadline
